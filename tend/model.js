@@ -234,7 +234,8 @@ export function ratePosterior(item, answers, now) {
     if (a.itemId !== item.id || !a.last || a.deleted) continue;
     const b = bucketBounds(a, item);
     if (!b) continue;
-    const w = Math.pow(0.5, Math.max(0, now - a.at) / (30 * DAY));
+    // Ticks logged before Tend asked are self-selected (you log the days you did it), so they count half.
+    const w = Math.pow(0.5, Math.max(0, now - a.at) / (30 * DAY)) * (a.early ? 0.5 : 1);
     n++;
     for (let i = 0; i < GRID.length; i++) {
       const l = GRID[i];
@@ -294,7 +295,7 @@ export function shouldAskFeeling(verdict, rand = Math.random) {
 // Ask the automaticity item every third answer that isn't behind, once there are a couple.
 export function shouldAskAuto(item, answers, verdict) {
   if (verdict === 'behind') return false;
-  const k = answers.filter(a => a.itemId === item.id && a.last && !a.deleted).length;
+  const k = answers.filter(a => a.itemId === item.id && a.last && !a.deleted && !a.early).length;
   return k >= 2 && k % 3 === 0;
 }
 

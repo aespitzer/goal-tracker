@@ -153,6 +153,17 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 
 .list .t { font-weight: 700; overflow-wrap: anywhere; }
 .list .m { color: var(--ink-2); font-size: 15px; grid-column: 1; }
 .list .r { grid-row: 1 / span 2; grid-column: 2; align-self: center; text-align: right; font-size: 14px; color: var(--muted); white-space: nowrap; }
+.list li.tickable { display: flex; align-items: center; border-bottom: 1px solid var(--hair); }
+.list li.tickable a { flex: 1; min-width: 0; border-bottom: 0; }
+.tick { flex: none; width: 44px; height: 44px; margin-left: 6px; display: grid; place-items: center; border: 0; background: none; padding: 0; cursor: pointer; color: var(--muted); -webkit-tap-highlight-color: transparent; }
+.tick span { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--base); display: grid; place-items: center; transition: background .15s, border-color .15s; }
+.tick svg { width: 16px; height: 16px; opacity: .35; }
+.tick.due span { border-color: var(--accent); color: var(--accent); }
+.tick.due svg { opacity: .8; }
+.tick:active span { transform: scale(.92); }
+.tick.on span { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.tick.on svg { opacity: 1; }
+.tick:disabled { cursor: default; }
 .tag-behind { color: var(--warn-ink); font-weight: 700; }
 .empty p { color: var(--ink-2); max-width: 44ch; }
 
@@ -557,7 +568,18 @@ function viewHome() {
       meta = esc(i.list || 'Reminder');
       right = i.status && i.status !== 'active' ? (i.status === 'done' ? 'Done' : 'Removed') : (M.isDue(i, t) ? 'Due' : relWhen(i.dueAt));
     }
-    return `<li><a href="#item/${encodeURIComponent(i.id)}"><span class="t">${esc(i.text)}</span><span class="m">${meta}</span><span class="r">${right}</span></a></li>`;
+    const open = (i.status || 'active') === 'active';
+    const due = open && M.isDue(i, t);
+    // One-tap check: habits any time (counts as "Today"), reminders once they're due (marks done).
+    let tick = '';
+    if (open && i.kind === 'habit') {
+      const doneToday = answers.some(a => a.itemId === i.id && a.last === 'today' && M.zDate(a.at, S().tz) === M.zDate(t, S().tz));
+      tick = doneToday
+        ? `<button class="tick on" disabled aria-label="${esc(i.text)}: checked off today"><span>${tickIcon}</span></button>`
+        : `<button class="tick${due ? ' due' : ''}" data-act="tick" data-id="${esc(i.id)}" aria-label="Did ${esc(i.text)} today"><span>${tickIcon}</span></button>`;
+    } else if (due) tick = `<button class="tick due" data-act="tick" data-id="${esc(i.id)}" aria-label="Mark ${esc(i.text)} done"><span>${tickIcon}</span></button>`;
+    if (tick) right = due ? '' : right;
+    return `<li${tick ? ' class="tickable"' : ''}><a href="#item/${encodeURIComponent(i.id)}"><span class="t">${esc(i.text)}</span><span class="m">${meta}</span>${right ? `<span class="r">${right}</span>` : ''}</a>${tick}</li>`;
   };
   const order = (a, b) => (M.isDue(b, t) - M.isDue(a, t)) || ((a.kind === 'habit' ? M.habitNextDue(a) : a.dueAt || 0) - (b.kind === 'habit' ? M.habitNextDue(b) : b.dueAt || 0));
   if (active.length) h += `<ul class="list">${active.sort(order).map(rowFor).join('')}</ul>`;
@@ -593,6 +615,7 @@ function viewCheck() {
   h += `<button class="btn quiet skip" data-act="skip">Skip for now</button>`;
   return h;
 }
+const tickIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const xIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 function habitStep(it) {
   if (card.step === 0) {
@@ -661,6 +684,34 @@ function finishCard(item) {
   }
   toast(msg);
   qi++; card = null; render();
+}
+// The tick on the home list: same as answering "Today" (habits) or "Done" (reminders), with undo.
+function quickCheck(id) {
+  const it = itemById(id); if (!it || (it.status || 'active') !== 'active') return;
+  const t = now(), prev = { ...it }, ansId = uid();
+  const undo = () => {
+    state.items[prev.id] = { ...prev, updatedAt: Date.now() };
+    const a = state.answers[ansId]; if (a) state.answers[ansId] = { ...a, deleted: true, updatedAt: Date.now() };
+    changed();
+  };
+  if (it.kind === 'habit' && !M.isDue(it, t)) {
+    // Not asked yet: log it, but leave the spacing alone so the next check-in still samples a normal day.
+    put('answers', { id: ansId, itemId: it.id, nid: null, at: t, kind: 'habit', last: 'today', target: it.target, quick: true, early: true });
+    toast(`Logged. Tend will still check in ${relWhen(M.habitNextDue(it)).toLowerCase() === 'tomorrow' ? 'tomorrow' : 'around ' + fmtDay(M.habitNextDue(it))}.`, undo);
+  } else if (it.kind === 'habit') {
+    const verdict = M.judge(M.bucketBounds({ last: 'today', at: t }, it), M.targetOf(it.target).perDay);
+    put('answers', { id: ansId, itemId: it.id, nid: null, at: t, kind: 'habit', last: 'today', verdict, target: it.target, quick: true });
+    const { item, notes } = M.updateHabit(it, { verdict }, t);
+    state.items[it.id] = { ...item, updatedAt: Date.now() };
+    changed();
+    const msg = notes && notes.includes('target-up') ? `Checked off, and raised the aim to ${M.targetOf(item.target).short}.`
+      : `Checked off. Next check-in ${relWhen(item.nextDue).toLowerCase() === 'tomorrow' ? 'tomorrow' : 'around ' + fmtDay(item.nextDue)}.`;
+    toast(msg, undo);
+  } else {
+    put('items', { ...it, status: 'done', closedAt: t });
+    put('answers', { id: ansId, itemId: it.id, nid: null, at: t, kind: 'reminder', action: 'done', quick: true });
+    toast('Marked done.', undo);
+  }
 }
 function answerReminder(action) {
   const it = itemById(card.id); if (!it) return;
@@ -952,6 +1003,7 @@ document.addEventListener('click', async e => {
     case 'undo': $('#toast').classList.remove('show'); if (toastUndo) { const u = toastUndo; toastUndo = null; u(); } break;
     case 'check-due': startQueue(dueQueue()); go('check'); break;
     case 'check-one': startQueue([id]); go('check'); break;
+    case 'tick': e.preventDefault(); quickCheck(id); break;
     case 'close-check': queue = []; card = null; break;
     case 'skip': qi++; card = null; render(); break;
     case 'last': case 'feel': case 'auto': answerHabit(a, t.dataset.v); break;
