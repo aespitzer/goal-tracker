@@ -75,6 +75,7 @@ export const DEFAULT_SETTINGS = {
   budgetStart: 3,     // notifications per day to start with
   budgetMax: 6,       // hard cap, however well extra pings go
   digestDay: 0,       // Sunday
+  rankEvery: 2,       // days between "which matters more?" pings; 0 = off
   vapidPublic: '',
   updatedAt: 0,
 };
@@ -359,6 +360,40 @@ export function reminderDue(choiceId, now, s, rand = Math.random) {
   return { dueAt: zTime(addDaysStr(zDate(now, tz), days), s.wakeStart, tz), timed: false };
 }
 
+/* ------------------------------------------------------------------ projects */
+
+// A project is a folder with its own reminder. Reminders filed inside one become its tasks:
+// they come back with the project instead of on their own. Projects nest (a project's
+// projectId is its parent). Habits can be filed in a project too, but keep their own schedule.
+export const isProject = i => i.kind === 'project';
+export const isActive = i => !!i && !i.deleted && (i.status || 'active') === 'active';
+// The active project an item lives in, or null (a missing or finished project frees it).
+export function homeProject(tend, item) {
+  const p = item && item.projectId ? tend.items[item.projectId] : null;
+  return p && isActive(p) && isProject(p) && p.id !== item.id ? p : null;
+}
+export const isTask = (tend, i) => i.kind === 'reminder' && !!homeProject(tend, i);
+export const childrenOf = (tend, pid) => liveItems(tend).filter(i => i.projectId === pid && i.id !== pid);
+export const projectTasks = (tend, pid) => childrenOf(tend, pid).filter(i => i.kind === 'reminder' && isActive(i));
+export const subprojects = (tend, pid) => childrenOf(tend, pid).filter(i => isProject(i) && isActive(i));
+// Parent first, nearest last. Stops on a loop.
+export function ancestors(tend, item) {
+  const out = [], seen = new Set([item.id]);
+  let p = homeProject(tend, item);
+  while (p && !seen.has(p.id)) { out.unshift(p); seen.add(p.id); p = homeProject(tend, p); }
+  return out;
+}
+export function descendants(tend, pid) {
+  const out = [], seen = new Set([pid]), stack = [pid];
+  while (stack.length) {
+    const id = stack.pop();
+    for (const c of childrenOf(tend, id)) if (!seen.has(c.id)) { seen.add(c.id); out.push(c); if (isProject(c)) stack.push(c.id); }
+  }
+  return out;
+}
+// The hour model and send-time preferences treat a project like a reminder.
+export const timingKind = i => (i.kind === 'habit' ? 'habit' : 'reminder');
+
 /* ------------------------------------------------------------------ what's due */
 
 export function isDue(item, now) {
@@ -367,7 +402,7 @@ export function isDue(item, now) {
   return (item.dueAt ?? 0) <= now;
 }
 export function dueItems(tend, now) {
-  return activeItems(tend).filter(i => isDue(i, now));
+  return activeItems(tend).filter(i => isDue(i, now) && !isTask(tend, i));
 }
 export function priority(item, tend, now) {
   if (item.kind === 'habit') {
@@ -563,6 +598,24 @@ export function planDay({ now, win, s, outs, budget, rand = Math.random }) {
   };
 }
 
+// The ranking question gets its own ping every few days, at whichever waking hour draws the
+// best chance of an answer today. Null when it isn't due today.
+export function planRank({ now, win, s, outs, sent, tend, rand = Math.random }) {
+  const every = Number(s.rankEvery ?? DEFAULT_SETTINGS.rankEvery);
+  if (!every || rankables(tend).length < 3) return null;
+  const last = Math.max(0, ...(sent.sends || []).filter(x => x.mode === 'rank').map(x => x.at));
+  if (last && now - last < (every - 0.5) * DAY) return null;
+  const model = hourModel(outs, null);
+  let best = null;
+  for (let h = Math.ceil(s.wakeStart); h < s.wakeEnd; h++) {
+    const at = zTime(win.date, h, s.tz);
+    if (at < now - 30 * 60e3 || at >= win.end) continue;
+    const m = model[h % 24], th = sampleBeta(m.a, m.b, rand);
+    if (!best || th > best.th) best = { at, hour: h % 24, th };
+  }
+  return best ? { at: best.at, hour: best.hour, state: 'planned' } : null;
+}
+
 // Which kind of item suits this hour better, going by what's been learned?
 export function kindForHour(outs, h) {
   const r = hourModel(outs, 'reminder')[h], hb = hourModel(outs, 'habit')[h];
@@ -577,6 +630,125 @@ export function backoffOk(itemId, sent, tend, now) {
   if (answered) return true;
   const wait = [1, 2, 4, 7][Math.min(3, Math.max(0, (r.n || 1) - 1))];
   return now - r.at >= wait * DAY - 2 * HOUR;
+}
+
+/* ------------------------------------------------------------------ what matters most */
+
+// "Which matters more to you?" Pairwise choices fitted with a Bradley–Terry model: each item
+// has a strength s, and P(A beats B) = 1 / (1 + e^(s_B − s_A)). A weak prior keeps items
+// with few answers near the middle. Answers fade (half weight after 120 days), and when the
+// same pair is answered again the newest answer counts fully and older ones a quarter, so
+// changing your mind moves the ranking without erasing the history.
+export const RANK_EVERY = [
+  { v: 0, label: 'Never' }, { v: 1, label: 'Every day' }, { v: 2, label: 'Every couple of days' },
+  { v: 3, label: 'Twice a week' }, { v: 7, label: 'Once a week' },
+];
+export const rankAnswers = t => liveAnswers(t).filter(a => a.kind === 'rank' && a.a && a.b);
+export const rankables = t => activeItems(t);
+const pairKey = (a, b) => (a < b ? a + '|' + b : b + '|' + a);
+const PRIOR_SD = 1.5;
+
+export function fitRanking(tend, now) {
+  const items = rankables(tend);
+  const idx = new Map(items.map((it, k) => [it.id, k]));
+  const answers = rankAnswers(tend).filter(r => idx.has(r.a) && idx.has(r.b) && r.a !== r.b).sort((x, y) => x.at - y.at);
+  const latest = new Map();
+  for (const r of answers) latest.set(pairKey(r.a, r.b), r.id);
+  const cmp = [];   // [i, j, score of i (1, 0.5 or 0), weight]
+  const n = Array(items.length).fill(0);
+  for (const r of answers) {
+    const w = Math.pow(0.5, Math.max(0, now - r.at) / (120 * DAY)) * (latest.get(pairKey(r.a, r.b)) === r.id ? 1 : 0.25);
+    const i = idx.get(r.a), j = idx.get(r.b);
+    cmp.push([i, j, r.win === 'a' ? 1 : r.win === 'b' ? 0 : 0.5, w]);
+    n[i]++; n[j]++;
+  }
+  const byItem = items.map(() => []);
+  for (const c of cmp) { byItem[c[0]].push([c[1], c[2], c[3]]); byItem[c[1]].push([c[0], 1 - c[2], c[3]]); }
+  const sc = Array(items.length).fill(0), H = Array(items.length).fill(1 / PRIOR_SD ** 2);
+  for (let sweep = 0; sweep < 60; sweep++) {
+    let moved = 0;
+    for (let i = 0; i < items.length; i++) {
+      let g = -sc[i] / PRIOR_SD ** 2, h = 1 / PRIOR_SD ** 2;
+      for (const [j, y, w] of byItem[i]) { const p = 1 / (1 + Math.exp(sc[j] - sc[i])); g += w * (y - p); h += w * p * (1 - p); }
+      const step = clamp(g / h, -2, 2);
+      sc[i] += step; H[i] = h; moved = Math.max(moved, Math.abs(step));
+    }
+    if (moved < 1e-4) break;
+  }
+  const out = items.map((item, k) => ({ item, score: sc[k], sd: Math.sqrt(1 / H[k]), n: n[k] }));
+  out.sort((a, b) => b.score - a.score);
+  out.forEach((r, k) => { r.rank = k + 1; });
+  return out;
+}
+
+// Pick the next pair to ask about: an item whose place is least certain (never-compared items
+// first), against an opponent close enough in strength that the answer is informative.
+// Pairs asked in this session, or answered in the last two weeks, are mostly avoided.
+export function pickPair(tend, now, { avoid = [], focus = null, rand = Math.random } = {}) {
+  const fit = fitRanking(tend, now);
+  if (fit.length < 2) return null;
+  const skip = new Set(avoid);
+  for (const r of rankAnswers(tend)) if (now - r.at < 14 * DAY) skip.add(pairKey(r.a, r.b));
+  const weighted = (arr, wf) => {
+    const ws = arr.map(wf), tot = ws.reduce((x, y) => x + y, 0);
+    let u = rand() * tot;
+    for (let k = 0; k < arr.length; k++) { u -= ws[k]; if (u <= 0) return arr[k]; }
+    return arr[arr.length - 1];
+  };
+  const first = (focus && fit.find(r => r.item.id === focus)) || weighted(fit, r => r.sd ** 2 * (r.n === 0 ? 4 : 1));
+  const others = fit.filter(r => r !== first);
+  const second = weighted(others, r => {
+    const p = 1 / (1 + Math.exp(r.score - first.score));
+    const info = p * (1 - p) * (first.sd ** 2 + r.sd ** 2);
+    return info ** 2 * (skip.has(pairKey(first.item.id, r.item.id)) ? 0.02 : 1) + 1e-9;
+  });
+  return rand() < 0.5 ? [first.item.id, second.item.id] : [second.item.id, first.item.id];
+}
+
+// How much action an item is getting, on a 0–1 scale, in terms that fit its kind.
+//   habit: estimated rate ÷ aim (capped at 1), once there are two answers.
+//   reminder: each check-in that pushed it back is a deferral: 1 / (1 + deferrals).
+//   task: each check-in of its project that left it open counts as a deferral.
+//   project: share of its check-ins that moved it forward (a task finished): (moved + 1) / (check-ins + 1).
+// Null until there's something to go on. Only the last 120 days count.
+export function followThrough(item, tend, now) {
+  const since = now - 120 * DAY;
+  const answers = liveAnswers(tend).filter(a => a.at >= since);
+  if (item.kind === 'habit') {
+    const post = ratePosterior(item, liveAnswers(tend), now);
+    if (post.n < 2) return null;
+    return { value: Math.min(1, post.median / post.perDay), text: `${perWeekText(post.median)}, aiming for ${targetOf(item.target).short}` };
+  }
+  if (isProject(item)) {
+    const cis = answers.filter(a => a.kind === 'project' && a.itemId === item.id && (a.remind || a.action));
+    if (!cis.length) return null;
+    const moved = cis.filter(a => (a.ticked || []).length || a.added).length;
+    return { value: (moved + 1) / (cis.length + 1), text: `${moved} of ${cis.length} check-in${cis.length === 1 ? '' : 's'} moved it forward` };
+  }
+  let d;
+  if (isTask(tend, item)) {
+    d = answers.filter(a => a.kind === 'project' && a.itemId === item.projectId && (a.open || []).includes(item.id) && !(a.ticked || []).includes(item.id)).length;
+    if (!d) return null;   // no check-in has passed it over yet
+  } else {
+    d = answers.filter(a => a.itemId === item.id && a.remind).length;
+    if (!d) return null;
+  }
+  return { value: 1 / (1 + d), text: d ? `put off ${d} time${d === 1 ? '' : 's'}` : 'not put off yet' };
+}
+
+// Where what you say matters and what you do part ways. Needs a few comparisons per item
+// before it trusts a ranking position.
+export function saysVsDoes(tend, now) {
+  const fit = fitRanking(tend, now).filter(r => r.n >= 3);
+  const N = fit.length;
+  if (N < 4) return { high: [], low: [], fit };
+  const k = Math.max(1, Math.round(N / 3));
+  const rows = fit.map((r, pos) => ({ ...r, pos, ft: followThrough(r.item, tend, now) })).filter(r => r.ft);
+  return {
+    high: rows.filter(r => r.pos < k && r.ft.value <= 0.35),     // ranked near the top, little action
+    low: rows.filter(r => r.pos >= N - k && r.ft.value >= 0.8),  // ranked near the bottom, plenty of action
+    fit,
+  };
 }
 
 /* ------------------------------------------------------------------ text */

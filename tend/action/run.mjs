@@ -59,7 +59,7 @@ async function push(payload) {
 function record(mode, items, extra = {}) {
   const nid = 'n' + NOW.toString(36) + crypto.randomBytes(3).toString('hex');
   const hour = Math.floor(M.zHour(NOW, s.tz));
-  const send = { nid, at: NOW, hour, mode, items: items.map(i => i.id), kinds: [...new Set(items.map(i => i.kind))], ...extra };
+  const send = { nid, at: NOW, hour, mode, items: items.map(i => i.id), kinds: [...new Set(items.map(M.timingKind))], ...extra };
   return send;
 }
 // Count consecutive unanswered sends per item, for the resend backoff.
@@ -75,15 +75,24 @@ function itemPayload(items, nid, badge) {
   if (items.length === 1) {
     const it = items[0];
     if (it.kind === 'habit') return { nid, title: it.text, body: 'When did you last do this?', url, badge };
+    if (M.isProject(it)) {
+      const tasks = M.projectTasks(tend, it.id);
+      const list = tasks.length ? `${tasks.length} open ${tasks.length === 1 ? 'task' : 'tasks'}: ${tasks.slice(0, 4).map(t => t.text).join(' · ')}${tasks.length > 4 ? ' …' : ''}. ` : 'No open tasks. ';
+      return { nid, title: it.text, body: `${list}When should this project come back?`, url, badge };
+    }
     return { nid, title: it.text, body: `Added ${M.itemAddedLabel(it, s.tz)}. When should it come back?`, url, badge };
   }
   return { nid, title: `${items.length} quick check-ins`, body: items.map(i => i.text).join(' · '), url, badge };
+}
+function rankPayload(pair, nid) {
+  const [a, b] = pair.map(id => tend.items[id]);
+  return { nid, title: 'Which matters more to you?', body: `${a.text}  or  ${b.text}`, url: `${M.APP_URL}?n=${nid}&rank=${pair.map(encodeURIComponent).join(',')}` };
 }
 function digestPayload(nid) {
   const answers = M.liveAnswers(tend);
   const habits = M.activeItems(tend).filter(i => i.kind === 'habit')
     .map(i => ({ i, ...M.needScore(i, answers, NOW) })).filter(x => x.score !== null);
-  if (!habits.length) return null;
+  if (!habits.length && !M.saysVsDoes(tend, NOW).high.length) return null;
   habits.sort((a, b) => b.score - a.score);
   const top = habits.filter(h => h.post.pShort > 0.5).slice(0, 2);
   const over = habits.filter(h => h.feel && h.feel.n && h.feel.less / h.feel.n > 0.5).slice(0, 1);
@@ -91,6 +100,8 @@ function digestPayload(nid) {
   if (top.length) parts.push('Needs the most help: ' + top.map(h => `${h.i.text} (${M.perWeekText(h.post.mean)}, aiming for ${M.targetOf(h.i.target).short})`).join('; '));
   else parts.push('Every habit looks on track.');
   if (over.length) parts.push(`Doing more than you'd like: ${over[0].i.text}.`);
+  const svd = M.saysVsDoes(tend, NOW);
+  if (svd.high.length) parts.push(`Ranked near the top, little action: ${svd.high[0].item.text} (${svd.high[0].ft.text}).`);
   return { nid, title: 'Your week', body: parts.join(' '), url: `${M.APP_URL}?n=${nid}#insights` };
 }
 
@@ -118,10 +129,16 @@ async function main() {
     changed = true;
     console.log(`Planned ${sent.plan.slots.length} ${sent.plan.mode} slot(s) at hours ${sent.plan.slots.map(x => x.hour).join(', ')}${sent.plan.probe ? ' (one extra)' : ''}.`);
   }
+  // Decided once per day (null means no ranking question today).
+  if (sent.plan.rank === undefined) {
+    sent.plan.rank = M.planRank({ now: NOW, win, s, outs, sent, tend });
+    changed = true;
+    console.log(sent.plan.rank ? `Ranking question planned for hour ${sent.plan.rank.hour}.` : 'No ranking question today.');
+  }
 
   const results = [];
   // Reminders you asked to see within hours go out when due, outside the daily plan.
-  const timed = M.activeItems(tend).filter(i => i.kind === 'reminder' && i.timed && (i.dueAt ?? Infinity) <= NOW && M.backoffOk(i.id, sent, tend, NOW));
+  const timed = M.dueItems(tend, NOW).filter(i => i.kind !== 'habit' && i.timed && M.backoffOk(i.id, sent, tend, NOW));
   if (timed.length) {
     const send = record('timed', timed);
     const r = await push(itemPayload(timed, send.nid, badgeWith(send)));
@@ -153,9 +170,9 @@ async function main() {
     if (!payload) {
       const prefer = M.kindForHour(outs, M.zParts(NOW, s.tz).h);
       const cands = M.dueItems(tend, NOW)
-        .filter(i => !(i.kind === 'reminder' && i.timed))
+        .filter(i => !(i.kind !== 'habit' && i.timed))
         .filter(i => M.backoffOk(i.id, sent, tend, NOW))
-        .map(i => ({ i, p: M.priority(i, tend, NOW) + (i.kind === prefer ? 10 : 0) }))
+        .map(i => ({ i, p: M.priority(i, tend, NOW) + (M.timingKind(i) === prefer ? 10 : 0) }))
         .sort((a, b) => b.p - a.p).map(x => x.i);
       const k = plan.mode === 'group' || hourly ? Math.min(5, cands.length) : (cands.length > 2 * remaining ? 2 : 1);
       const items = cands.slice(0, k);
@@ -174,6 +191,22 @@ async function main() {
       changed = true;
       results.push(r);
       console.log(`Sent a ${send.mode} notification with ${send.items.length} item(s) to ${r.ok} device(s).`);
+    }
+  }
+
+  // The ranking question: its own ping, apart from the item pings and outside the daily count.
+  const rk = plan.rank;
+  if (rk && rk.state === 'planned' && rk.at <= NOW) {
+    const pair = NOW - rk.at > 3 * M.HOUR ? null : M.pickPair(tend, NOW);
+    if (!pair) { rk.state = NOW - rk.at > 3 * M.HOUR ? 'late' : 'empty'; changed = true; }
+    else {
+      const send = record('rank', pair.map(id => tend.items[id]));
+      const r = await push(rankPayload(pair, send.nid));
+      send.delivered = r.ok;
+      sent.sends.push(send);
+      rk.state = 'sent'; rk.nid = send.nid; changed = true;
+      results.push(r);
+      console.log(`Sent a ranking question to ${r.ok} device(s).`);
     }
   }
 

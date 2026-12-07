@@ -76,10 +76,10 @@ p { margin: 0 0 12px; }
 
 .bottom { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--surface); border-top: 1px solid var(--hair);
   padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); }
-.bottom-in { max-width: 560px; margin: 0 auto; display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; }
+.bottom-in { max-width: 560px; margin: 0 auto; display: grid; grid-template-columns: 1fr auto 1fr 1fr; gap: 6px; align-items: center; }
 .bottom a { text-align: center; text-decoration: none; color: var(--ink-2); font-weight: 700; font-size: 15px; padding: 10px 6px; border-radius: 12px; }
 .bottom a[aria-current="page"] { color: var(--ink); background: var(--accent-wash); }
-.bottom .add { background: var(--accent); color: var(--accent-ink); padding: 11px 22px; border-radius: 999px; }
+.bottom .add { background: var(--accent); color: var(--accent-ink); padding: 11px 18px; border-radius: 999px; }
 body.focus .bottom { display: none; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px; border-radius: 14px;
@@ -165,6 +165,41 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 
 .tick.on svg { opacity: 1; }
 .tick:disabled { cursor: default; }
 .tag-behind { color: var(--warn-ink); font-weight: 700; }
+.list .t .folder { display: inline-block; width: 18px; height: 14px; margin-right: 7px; vertical-align: -1px; color: var(--accent); }
+.crumbs { color: var(--ink-2); font-size: 15px; margin: 18px 0 4px; overflow-wrap: anywhere; }
+.crumbs a { color: var(--ink-2); }
+.inline-add { display: flex; gap: 8px; margin: 10px 0 4px; }
+.inline-add input { flex: 1; min-width: 0; }
+.inline-add .btn { flex: none; }
+.sub-note { color: var(--ink-2); font-size: 15px; margin: 14px 0 0; }
+.opt.done-opt { color: var(--muted); }
+.opt .box { flex: none; width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--base); display: grid; place-items: center; color: transparent; }
+.opt .box svg { width: 15px; height: 15px; }
+.opt[aria-pressed="true"] .box { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.opt[aria-pressed="true"] .lbl-t { text-decoration: line-through; text-decoration-thickness: 2px; color: var(--ink-2); }
+
+/* ranking */
+.duel { display: grid; gap: 10px; margin: 6px 0 14px; }
+.pick { width: 100%; min-height: 108px; text-align: left; padding: 16px 18px; border-radius: 18px; border: 1.5px solid var(--hair); background: var(--surface);
+  cursor: pointer; display: flex; flex-direction: column; justify-content: center; gap: 6px; box-shadow: 0 1px 0 var(--hair); }
+.pick:hover { border-color: var(--base); }
+.pick:active { transform: scale(.985); border-color: var(--accent); background: var(--accent-wash); }
+.pick b { font: 750 24px/1.15 var(--display); letter-spacing: -0.015em; overflow-wrap: anywhere; }
+.pick small { color: var(--muted); font-size: 14px; }
+.or { text-align: center; color: var(--muted); font-size: 14px; margin: -4px 0; }
+.rank-foot { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; color: var(--muted); font-size: 15px; margin-top: 14px; }
+.ranked { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hair); }
+.ranked li { display: grid; grid-template-columns: 28px 1fr 74px; gap: 2px 10px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--hair); }
+.ranked .n { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 15px; text-align: right; grid-row: 1 / span 2; }
+.ranked .t { font-weight: 700; overflow-wrap: anywhere; }
+.ranked .t a { color: var(--ink); text-decoration: none; }
+.ranked .m { color: var(--ink-2); font-size: 14px; grid-column: 2; }
+.ranked .meter { grid-column: 3; grid-row: 1 / span 2; height: 8px; border-radius: 4px; background: var(--hair); position: relative; overflow: hidden; }
+.ranked .meter i { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 4px; }
+.ranked .meter.none { background: repeating-linear-gradient(90deg, var(--hair) 0 4px, transparent 4px 8px); }
+.ranked li.flag .m b { color: var(--warn-ink); }
+.ranked-head { display: grid; grid-template-columns: 28px 1fr 74px; gap: 10px; color: var(--muted); font-size: 13px; margin-bottom: 6px; }
+.ranked-head span:last-child { text-align: right; }
 .empty p { color: var(--ink-2); max-width: 44ch; }
 
 /* insights */
@@ -234,6 +269,7 @@ body.focus #toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
   <div class="bottom-in">
     <a href="#home">Items</a>
     <a href="#add" class="add">+ Add</a>
+    <a href="#rank">Rank</a>
     <a href="#insights">Insights</a>
   </div>
 </nav>
@@ -420,7 +456,8 @@ async function disablePush() {
 let view = 'home', param = '';
 let queue = [], qi = 0, card = null;   // check-in flow
 let filter = { kind: 'all', list: 'all', finished: false };
-let addKind = null, bulk = false, linkError = '';
+let addKind = null, bulk = false, linkError = '', addProject = '';
+const rankSess = { pair: null, nid: null, focus: null, n: 0, avoid: [], undo: [] };
 let pendingRender = false;
 function editing() { const a = document.activeElement; return a && $('#app').contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && ['text', 'password', 'number'].includes(a.type))); }
 function requestRender() { if (editing()) { pendingRender = true; return; } render(); }
@@ -445,18 +482,40 @@ function relWhen(ms) {
   return fmtDay(ms);
 }
 const lists = () => [...new Set(['Desires', 'Problems', ...live('items').map(i => i.list).filter(Boolean)])];
+const folderIcon = '<svg class="folder" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3V12a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1V4.5a1 1 0 0 0-1-1H8.5L7 1.5H2.5a1 1 0 0 0-1 1Z"/></svg>';
+const activeProjects = () => live('items').filter(i => M.isProject(i) && M.isActive(i));
+const projectPath = it => M.ancestors(state, it).map(p => p.text).join(' › ');
+// <option>s for "which project?", nested by indentation. `exclude` keeps a project out of itself.
+function projectOptions(selected, exclude = new Set()) {
+  const ps = activeProjects().filter(p => !exclude.has(p.id));
+  const kids = pid => ps.filter(p => (M.homeProject(state, p)?.id || null) === pid && !exclude.has(p.id)).sort((a, b) => a.text.localeCompare(b.text));
+  let o = `<option value="">${'No project'}</option>`;
+  const walk = (pid, depth) => { for (const p of kids(pid)) { o += `<option value="${esc(p.id)}" ${p.id === selected ? 'selected' : ''}>${'\u2002\u2002'.repeat(depth)}${esc(p.text)}</option>`; walk(p.id, depth + 1); } };
+  walk(null, 0);
+  // Projects whose parent is excluded (or loops) still get listed.
+  for (const p of ps) if (!o.includes(`value="${esc(p.id)}"`)) o += `<option value="${esc(p.id)}" ${p.id === selected ? 'selected' : ''}>${esc(p.text)}</option>`;
+  return o;
+}
+function kindLabel(it) {
+  if (it.kind === 'habit') return 'Habit · ' + M.targetOf(it.target).label;
+  if (M.isProject(it)) { const n = M.projectTasks(state, it.id).length; return `Project · ${n} open ${n === 1 ? 'task' : 'tasks'}`; }
+  const p = M.homeProject(state, it);
+  return p ? 'Task in ' + p.text : 'Reminder';
+}
 const answersOf = id => live('answers').filter(a => a.itemId === id).sort((a, b) => b.at - a.at);
 
 /* ================= routing ================= */
 function route() {
   const h = (location.hash || '#home').slice(1);
   const [v, p] = h.split('/');
-  view = ['home', 'check', 'add', 'insights', 'settings', 'item'].includes(v) ? v : 'home';
+  view = ['home', 'check', 'add', 'insights', 'settings', 'item', 'rank'].includes(v) ? v : 'home';
   param = p ? decodeURIComponent(p) : '';
   if (view === 'check' && !queue.length) startQueue(dueQueue());
-  if (view !== 'add') { addKind = null; bulk = false; }
+  if (view !== 'add') { addKind = null; bulk = false; addProject = ''; }
+  if (view !== 'rank') { rankSess.pair = null; rankSess.focus = null; }
   render();
-  window.scrollTo(0, 0);
+  const anchor = view === 'insights' && param ? document.getElementById(param) : null;
+  if (anchor) anchor.scrollIntoView(); else window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
 function go(v) { if (location.hash === '#' + v) route(); else location.hash = '#' + v; }
@@ -473,9 +532,11 @@ function openFromUrl(href) {
   const u = new URL(href, location.href);
   const nid = u.searchParams.get('n');
   const ids = (u.searchParams.get('i') || '').split(',').map(decodeURIComponent).filter(Boolean);
+  const pair = (u.searchParams.get('rank') || '').split(',').map(decodeURIComponent).filter(Boolean);
   if (nid && !state.opens[nid]) put('opens', { id: nid, at: now() });
-  if (u.search) history.replaceState(null, '', location.pathname + (u.hash || (ids.length ? '#check' : '#home')));
-  if (ids.length) { startQueue(ids, nid); if (!queue.length) startQueue(dueQueue()); go('check'); }
+  if (u.search) history.replaceState(null, '', location.pathname + (u.hash || (ids.length ? '#check' : pair.length ? '#rank' : '#home')));
+  if (pair.length === 2) { rankSess.pair = pair.every(id => M.isActive(itemById(id))) ? pair : null; rankSess.nid = nid; go('rank'); }
+  else if (ids.length) { startQueue(ids, nid); if (!queue.length) startQueue(dueQueue()); go('check'); }
   else if (u.hash) go(u.hash.slice(1));
 }
 
@@ -488,7 +549,7 @@ function render() {
   }
   // Keep anything typed into a form across re-renders (a sync or a rotation can trigger one).
   const keep = renderedView === view + '/' + param ? captureForms() : null;
-  const html = { home: viewHome, check: viewCheck, add: viewAdd, insights: viewInsights, settings: viewSettings, item: viewItem }[view]();
+  const html = { home: viewHome, check: viewCheck, add: viewAdd, insights: viewInsights, settings: viewSettings, item: viewItem, rank: viewRank }[view]();
   $('#app').innerHTML = html;
   if (keep) restoreForms(keep);
   renderedView = view + '/' + param;
@@ -550,22 +611,48 @@ function viewHome() {
   else h += '<h1>Things to tend</h1>';
   const ls = lists().filter(l => items.some(i => i.list === l));
   h += `<div class="seg" role="group" aria-label="Show">
-    ${[['all', 'All'], ['habit', 'Habits'], ['reminder', 'Reminders']].map(([k, l]) => `<button data-act="filter-kind" data-k="${k}" aria-pressed="${filter.kind === k}">${l}</button>`).join('')}
+    ${[['all', 'All'], ['habit', 'Habits'], ['reminder', 'Reminders'], ['project', 'Projects']].map(([k, l]) => `<button data-act="filter-kind" data-k="${k}" aria-pressed="${filter.kind === k}">${l}</button>`).join('')}
     ${ls.length > 1 ? ls.map(l => `<button data-act="filter-list" data-l="${esc(l)}" aria-pressed="${filter.list === l}">${esc(l)}</button>`).join('') : ''}
   </div>`;
-  const shown = items.filter(i => (filter.kind === 'all' || i.kind === filter.kind) && (filter.list === 'all' || i.list === filter.list));
+  // "All" shows what isn't filed inside a project, plus the projects themselves (as folders).
+  // The kind filters show every item of that kind, wherever it's filed.
+  const shown = items.filter(i => (filter.kind === 'all' ? !M.homeProject(state, i) : i.kind === filter.kind) && (filter.list === 'all' || i.list === filter.list));
   const active = shown.filter(i => (i.status || 'active') === 'active');
   const finished = shown.filter(i => (i.status || 'active') !== 'active');
   const answers = live('answers');
-  const rowFor = i => {
+  const rowFor = rowMaker(answers, t, filter.kind !== 'all');
+  const order = (a, b) => (M.isDue(b, t) - M.isDue(a, t)) || ((a.kind === 'habit' ? M.habitNextDue(a) : a.dueAt || 0) - (b.kind === 'habit' ? M.habitNextDue(b) : b.dueAt || 0));
+  if (active.length) h += `<ul class="list">${active.sort(order).map(rowFor).join('')}</ul>`;
+  else h += `<p class="muted">${filter.kind === 'project' ? 'No projects yet. Add one with + Add.' : 'Nothing here.'}</p>`;
+  if (finished.length) {
+    h += `<p style="margin-top:18px"><button class="btn quiet" data-act="toggle-finished">${filter.finished ? 'Hide' : 'Show'} ${finished.length} finished</button></p>`;
+    if (filter.finished) h += `<ul class="list">${finished.map(rowFor).join('')}</ul>`;
+  }
+  if (!syncReady()) h += '<p class="small muted" style="margin-top:22px">Not connected yet, so there are no notifications. Set it up in <a href="#settings">Settings</a>.</p>';
+  return h;
+}
+// One list row. `where` adds the project an item is filed in (for flat, filtered lists).
+function rowMaker(answers, t, where) {
+  return i => {
     let meta, right;
+    const path = where && M.homeProject(state, i) ? ' · ' + esc(projectPath(i)) : '';
+    const closed = (i.status || 'active') !== 'active';
     if (i.kind === 'habit') {
       const st = M.habitStatus(i, answers, t);
-      meta = `${esc(M.targetOf(i.target).label)} · <span class="${st.id === 'behind' ? 'tag-behind' : ''}">${esc(st.label)}</span>`;
+      meta = `${esc(M.targetOf(i.target).label)} · <span class="${st.id === 'behind' ? 'tag-behind' : ''}">${esc(st.label)}</span>${path}`;
       const w = relWhen(M.habitNextDue(i));
       right = M.isDue(i, t) ? 'Due' : 'Check ' + (/\d/.test(w) ? w : w.toLowerCase());
+    } else if (M.isProject(i)) {
+      const n = M.projectTasks(state, i.id).length, subs = M.subprojects(state, i.id).length;
+      const dueInside = M.descendants(state, i.id).filter(x => M.isActive(x) && x.kind === 'habit' && M.isDue(x, t)).length;
+      meta = [`${n} open ${n === 1 ? 'task' : 'tasks'}`, subs && `${subs} ${subs === 1 ? 'subproject' : 'subprojects'}`, dueInside && `<span class="tag-behind">${dueInside} ${dueInside === 1 ? 'habit' : 'habits'} due</span>`].filter(Boolean).join(' · ') + path;
+      right = closed ? (i.status === 'done' ? 'Finished' : 'Removed') : M.isDue(i, t) ? 'Due' : relWhen(i.dueAt);
+      return `<li><a href="#item/${encodeURIComponent(i.id)}"><span class="t">${folderIcon}${esc(i.text)}</span><span class="m">${meta}</span><span class="r">${right}</span></a></li>`;
+    } else if (M.isTask(state, i)) {
+      meta = where ? 'Task · ' + esc(projectPath(i)) : 'Task';
+      right = closed ? (i.status === 'done' ? 'Done' : 'Removed') : '';
     } else {
-      meta = esc(i.list || 'Reminder');
+      meta = esc(i.list || 'Reminder') + path;
       right = i.status && i.status !== 'active' ? (i.status === 'done' ? 'Done' : 'Removed') : (M.isDue(i, t) ? 'Due' : relWhen(i.dueAt));
     }
     const open = (i.status || 'active') === 'active';
@@ -577,25 +664,16 @@ function viewHome() {
       tick = doneToday
         ? `<button class="tick on" disabled aria-label="${esc(i.text)}: checked off today"><span>${tickIcon}</span></button>`
         : `<button class="tick${due ? ' due' : ''}" data-act="tick" data-id="${esc(i.id)}" aria-label="Did ${esc(i.text)} today"><span>${tickIcon}</span></button>`;
-    } else if (due) tick = `<button class="tick due" data-act="tick" data-id="${esc(i.id)}" aria-label="Mark ${esc(i.text)} done"><span>${tickIcon}</span></button>`;
+    } else if (due || (open && M.isTask(state, i))) tick = `<button class="tick due" data-act="tick" data-id="${esc(i.id)}" aria-label="Mark ${esc(i.text)} done"><span>${tickIcon}</span></button>`;
     if (tick) right = due ? '' : right;
     return `<li${tick ? ' class="tickable"' : ''}><a href="#item/${encodeURIComponent(i.id)}"><span class="t">${esc(i.text)}</span><span class="m">${meta}</span>${right ? `<span class="r">${right}</span>` : ''}</a>${tick}</li>`;
   };
-  const order = (a, b) => (M.isDue(b, t) - M.isDue(a, t)) || ((a.kind === 'habit' ? M.habitNextDue(a) : a.dueAt || 0) - (b.kind === 'habit' ? M.habitNextDue(b) : b.dueAt || 0));
-  if (active.length) h += `<ul class="list">${active.sort(order).map(rowFor).join('')}</ul>`;
-  else h += '<p class="muted">Nothing here.</p>';
-  if (finished.length) {
-    h += `<p style="margin-top:18px"><button class="btn quiet" data-act="toggle-finished">${filter.finished ? 'Hide' : 'Show'} ${finished.length} finished</button></p>`;
-    if (filter.finished) h += `<ul class="list">${finished.map(rowFor).join('')}</ul>`;
-  }
-  if (!syncReady()) h += '<p class="small muted" style="margin-top:22px">Not connected yet, so there are no notifications. Set it up in <a href="#settings">Settings</a>.</p>';
-  return h;
 }
 
 /* ---------- check-in ---------- */
 function viewCheck() {
   if (qi >= queue.length) {
-    const nextUp = live('items').filter(i => (i.status || 'active') === 'active').map(i => i.kind === 'habit' ? M.habitNextDue(i) : i.dueAt).filter(Boolean).sort((a, b) => a - b)[0];
+    const nextUp = live('items').filter(i => (i.status || 'active') === 'active' && !M.isTask(state, i)).map(i => i.kind === 'habit' ? M.habitNextDue(i) : i.dueAt).filter(Boolean).sort((a, b) => a - b)[0];
     queue = []; card = null;
     return `<div class="check-top"><span class="grow"></span><a class="icon-btn" href="#home" aria-label="Close">${xIcon}</a></div>
       <h1 class="step-in">All caught up.</h1>
@@ -606,11 +684,14 @@ function viewCheck() {
   if (!it) { qi++; return viewCheck(); }
   if (!card || card.id !== it.id) card = { id: it.id, step: 0, snapshot: { ...it }, answerId: null };
   const top = `<div class="check-top"><span class="grow">${queue.length > 1 ? `${qi + 1} of ${queue.length}` : ''}</span><a class="icon-btn" href="#home" aria-label="Close" data-act="close-check">${xIcon}</a></div>`;
+  const where = M.homeProject(state, it) ? esc(projectPath(it)) + ' · ' : '';
   const kicker = it.kind === 'habit'
-    ? `${esc(it.list ? it.list + ' · ' : '')}Aiming for ${esc(M.targetOf(card.snapshot.target).short)}`
-    : `${esc(it.list ? it.list + ' · ' : '')}Added ${esc(M.itemAddedLabel(it, S().tz))}`;
+    ? `${where}${esc(it.list ? it.list + ' · ' : '')}Aiming for ${esc(M.targetOf(card.snapshot.target).short)}`
+    : M.isProject(it) ? `${where}Project · started ${esc(M.itemAddedLabel(it, S().tz))}`
+    : `${where}${esc(it.list ? it.list + ' · ' : '')}Added ${esc(M.itemAddedLabel(it, S().tz))}`;
   let h = top + `<p class="kicker">${kicker}</p><h1 class="item-title">${esc(it.text)}</h1>`;
   if (it.kind === 'habit') h += habitStep(it);
+  else if (M.isProject(it)) h += projectStep(it);
   else h += reminderStep(it);
   h += `<button class="btn quiet skip" data-act="skip">Skip for now</button>`;
   return h;
@@ -637,8 +718,29 @@ function reminderStep(it) {
     <button class="btn primary wide" data-act="remind"><span>Remind me <span data-slider-text="remind">${esc(M.REMIND_CHOICES[idx].label.toLowerCase())}</span></span></button>
     <div class="after"><button class="btn" data-act="r-done">Done ✓</button><button class="btn danger" data-act="r-remove">Remove</button></div></div>`;
 }
-function sliderHTML(idx, key) {
-  return `<p class="flabel">Bring this back</p>
+// A project check-in: tick off what's done (or add what's next), then pick when the whole
+// project comes back. Ticks save as you tap them, so closing the card loses nothing.
+function projectStep(it) {
+  if (!card.open) card.open = M.projectTasks(state, it.id).map(x => x.id);
+  card.ticked = card.ticked || []; card.added = card.added || [];
+  const ids = [...card.open, ...card.added.filter(id => !card.open.includes(id))];
+  const tasks = ids.map(id => state.items[id]).filter(x => x && !x.deleted && x.status !== 'removed');
+  const subs = M.subprojects(state, it.id);
+  const idx = Math.max(0, M.REMIND_CHOICES.findIndex(c => c.id === (it.lastChoice || 'days')));
+  let h = '<div class="step-in">';
+  h += tasks.length ? `<p class="q">Anything done?</p><ul class="opts">${tasks.map(x => {
+      const on = x.status === 'done';
+      return `<li><button class="opt" data-act="ptick" data-id="${esc(x.id)}" aria-pressed="${on}"><span class="lbl-t">${esc(x.text)}</span><span class="box">${tickIcon}</span></button></li>`;
+    }).join('')}</ul>` : `<p class="q">No open tasks.</p><p class="q-sub">Add the next step, or just choose when to come back to it.</p>`;
+  h += `<form class="inline-add" data-form="card-task" data-id="${esc(it.id)}"><label class="sr" for="cardTask">Add a task</label><input type="text" id="cardTask" name="text" maxlength="140" placeholder="Add a task" autocomplete="off"><button class="btn" type="submit">Add</button></form>`;
+  if (subs.length) h += `<p class="sub-note">Also inside: ${subs.map(p => `${esc(p.text)} (${M.projectTasks(state, p.id).length})`).join(', ')}. They come back on their own schedules.</p>`;
+  h += `<div style="margin-top:22px">${sliderHTML(idx, 'remind', 'Bring this project back')}</div>
+    <button class="btn primary wide" data-act="p-remind"><span>Remind me <span data-slider-text="remind">${esc(M.REMIND_CHOICES[idx].label.toLowerCase())}</span></span></button>
+    <div class="after"><button class="btn" data-act="p-done">Finish project ✓</button><button class="btn danger" data-act="p-remove">Remove</button></div></div>`;
+  return h;
+}
+function sliderHTML(idx, key, label = 'Bring this back') {
+  return `<p class="flabel">${esc(label)}</p>
     <p class="when" data-slider-label="${key}">${esc(M.REMIND_CHOICES[idx].label)}</p>
     <div class="slider"><label class="sr" for="sl-${key}">When to bring it back</label>
       <input type="range" id="sl-${key}" min="0" max="${M.REMIND_CHOICES.length - 1}" step="1" value="${idx}" data-slider="${key}"></div>
@@ -684,6 +786,18 @@ function finishCard(item) {
   }
   toast(msg);
   qi++; card = null; render();
+}
+// File an item in a project (or take it out). A reminder leaving a project gets its own
+// reminder again, a few days out unless it already had a later one.
+function moveItem(id, pid) {
+  const it = itemById(id); if (!it) return;
+  if (pid && (pid === id || M.descendants(state, id).some(x => x.id === pid))) { toast("A project can't go inside itself."); render(); return; }
+  const prev = { ...it }, t = now();
+  const next = { ...it, projectId: pid, filedAt: pid ? t : undefined };
+  if (!pid && it.kind === 'reminder' && !((it.dueAt || 0) > t)) { const d = M.reminderDue('days', t, S()); next.dueAt = d.dueAt; next.timed = false; }
+  put('items', next);
+  const p = pid && itemById(pid);
+  toast(p ? `Filed in ${p.text}.` : 'Taken out of the project.', () => { state.items[id] = { ...prev, updatedAt: Date.now() }; changed(); });
 }
 // The tick on the home list: same as answering "Today" (habits) or "Done" (reminders), with undo.
 function quickCheck(id) {
@@ -732,21 +846,71 @@ function answerReminder(action) {
   qi++; card = null; render();
 }
 
+function toggleProjectTask(id) {
+  const x = itemById(id); if (!x) return;
+  const done = x.status === 'done';
+  put('items', { ...x, status: done ? 'active' : 'done', closedAt: done ? null : now() });
+  if (card) card.ticked = done ? card.ticked.filter(k => k !== id) : [...new Set([...card.ticked, id])];
+}
+// Finishing or removing a project closes everything filed under it (habits excepted: they
+// stay active and move up to wherever the project lived). Undo restores all of it.
+function closeProject(pid, status) {
+  const p = itemById(pid); if (!p) return null;
+  const t = now(), before = [p, ...M.descendants(state, pid)].map(x => ({ ...x }));
+  const parent = M.homeProject(state, p);
+  for (const x of M.descendants(state, pid)) {
+    if (!M.isActive(x)) continue;
+    if (x.kind === 'habit') { if (x.projectId === pid) state.items[x.id] = { ...x, projectId: parent ? parent.id : null, updatedAt: Date.now() }; }
+    else state.items[x.id] = { ...x, status, closedAt: t, closedWith: pid, updatedAt: Date.now() };
+  }
+  state.items[pid] = { ...p, status, closedAt: t, updatedAt: Date.now() };
+  changed();
+  return () => { for (const x of before) state.items[x.id] = { ...x, updatedAt: Date.now() }; changed(); };
+}
+function answerProject(action) {
+  const it = itemById(card.id); if (!it) return;
+  const t = now();
+  const ans = { id: uid(), itemId: it.id, nid: currentNid, at: t, kind: 'project', open: card.open || [], ticked: card.ticked || [], added: (card.added || []).length || undefined };
+  if (action === 'p-remind') {
+    const choice = M.REMIND_CHOICES[+$('#sl-remind').value];
+    const d = M.reminderDue(choice.id, t, S());
+    put('items', { ...it, dueAt: d.dueAt, timed: d.timed, lastChoice: choice.id });
+    put('answers', { ...ans, remind: choice.id });
+    toast(`${ans.ticked.length ? `${ans.ticked.length} done. ` : ''}Back ${d.timed ? (d.dueAt - t < 4 * M.HOUR ? 'in a few hours' : relWhen(d.dueAt).toLowerCase()) : 'around ' + fmtDay(d.dueAt)}.`);
+  } else {
+    const status = action === 'p-done' ? 'done' : 'removed';
+    put('answers', { ...ans, action: status === 'done' ? 'done' : 'remove' });
+    const undo = closeProject(it.id, status);
+    toast(status === 'done' ? 'Project finished.' : 'Project removed.', undo);
+  }
+  qi++; card = null; render();
+}
+
 /* ---------- add ---------- */
 function viewAdd() {
   if (bulk) return viewBulk();
-  const habit = addKind === 'habit';
+  const kind = addKind || 'reminder';
+  const inProject = !!addProject && !!itemById(addProject);
+  const kinds = [
+    ['reminder', 'Reminder', 'Comes back when you say'],
+    ['habit', 'Habit', 'Track how consistently I do this'],
+    ['project', 'Project', 'A folder for tasks, with one reminder'],
+  ];
   return `<h1>Add</h1>
   <form data-form="add">
-    <label class="f"><span>What is it?</span><textarea name="text" rows="2" maxlength="140" required placeholder="Read Dracula, retinol at night, get the chairs re-upholstered" data-autofocus></textarea></label>
+    <label class="f"><span>What is it?</span><textarea name="text" rows="2" maxlength="140" required placeholder="${kind === 'project' ? 'Set up the office for YouTube videos' : 'Read Dracula, retinol at night, get the chairs re-upholstered'}" data-autofocus></textarea></label>
+    <span class="flabel">Kind</span>
+    <div class="radios">${kinds.map(([k, l, hint]) => `<label><input type="radio" name="kind" value="${k}" ${k === kind ? 'checked' : ''} data-act-change="add-kind"><span>${l}<small>${hint}</small></span></label>`).join('')}</div>
+    ${activeProjects().length ? `<label class="f"><span>${kind === 'project' ? 'Inside another project' : 'In a project'}</span><select name="project" data-act-change="add-project">${projectOptions(addProject)}</select>
+      ${kind === 'reminder' && inProject ? '<small>It becomes a task and comes back with the project, not on its own.</small>' : ''}</label>` : ''}
     <label class="f"><span>List</span><input type="text" name="list" list="lists" value="${esc(filter.list !== 'all' ? filter.list : '')}" placeholder="Desires, Problems, or anything"><datalist id="lists">${lists().map(l => `<option value="${esc(l)}">`).join('')}</datalist></label>
-    <label class="check-line"><input type="checkbox" name="habit" ${habit ? 'checked' : ''} data-act-change="habit"><span>Track how consistently I do this<small>For habits. Otherwise Tend just reminds you about it later.</small></span></label>
-    ${habit ? `
+    ${kind === 'habit' ? `
       <span class="flabel">How often do you want to do it?</span>
       <div class="radios">${M.TARGETS.map((t, i) => `<label><input type="radio" name="target" value="${t.id}" ${i === 0 ? 'checked' : ''}><span>${esc(t.label)}</span></label>`).join('')}</div>
       <span class="flabel">How established is it?</span>
       <div class="radios">${M.STAGES.map((s, i) => `<label><input type="radio" name="stage" value="${s.id}" ${i === 0 ? 'checked' : ''}><span>${esc(s.label)}<small>${esc(s.hint)}</small></span></label>`).join('')}</div>`
-    : `<div style="margin-bottom:18px">${sliderHTML(2, 'first').replace('Bring this back', 'First reminder')}</div>`}
+    : kind === 'reminder' && inProject ? ''
+    : `<div style="margin-bottom:18px">${sliderHTML(2, 'first', kind === 'project' ? 'First check-in on the project' : 'First reminder')}</div>`}
     <button class="btn primary wide" type="submit">Add</button>
   </form>
   <p style="margin-top:18px"><a href="#add" data-act="bulk">Paste a whole list instead</a></p>`;
@@ -757,7 +921,8 @@ function viewBulk() {
     <label class="f"><span>One per line</span><textarea name="lines" rows="9" placeholder="- [ ] Read Dracula&#10;- [ ] Long leather coat&#10;2025-09-20 Get chairs re-upholstered" data-autofocus></textarea>
       <small>Checklist marks like "- [ ]" are stripped, checked items ("- [x]") are skipped, and a date at the start of a line becomes its "added" date.</small></label>
     <label class="f"><span>List</span><input type="text" name="list" list="lists" placeholder="Desires"><datalist id="lists">${lists().map(l => `<option value="${esc(l)}">`).join('')}</datalist></label>
-    <label class="f"><span>Spread the first reminders over</span><select name="spread">
+    ${activeProjects().length ? `<label class="f"><span>Into a project</span><select name="project" data-act-change="add-project">${projectOptions(addProject)}</select><small>Lines added to a project become its tasks, and come back with it.</small></label>` : ''}
+    <label class="f"${addProject ? ' hidden' : ''}><span>Spread the first reminders over</span><select name="spread">
       <option value="14">The next two weeks</option><option value="30" selected>The next month</option><option value="90">The next three months</option><option value="180">The next six months</option></select>
       <small>All added as reminders. You can switch any of them to a tracked habit later.</small></label>
     <button class="btn primary wide" type="submit">Add them</button>
@@ -779,13 +944,13 @@ function parseLine(line) {
 function viewItem() {
   const it = itemById(param);
   if (!it) return '<h1>Not found</h1><p><a href="#home">Back to the list</a></p>';
+  if (M.isProject(it)) return viewProject(it);
   const t = now();
   const closed = (it.status || 'active') !== 'active';
-  let h = `<p class="kicker"><a href="#home">← Items</a></p>
-  <form data-form="edit" data-id="${esc(it.id)}">
-    <label class="f"><span class="sr">Text</span><textarea name="text" rows="2" maxlength="140" data-act-change="edit" style="font:750 24px/1.2 var(--display)">${esc(it.text)}</textarea></label>
-    <label class="f"><span>List</span><input type="text" name="list" list="lists" value="${esc(it.list || '')}" data-act-change="edit"><datalist id="lists">${lists().map(l => `<option value="${esc(l)}">`).join('')}</datalist></label>
-  </form>`;
+  const task = M.isTask(state, it);
+  let h = crumbs(it) + editForm(it);
+  if (!closed) h += `<label class="f"><span>Project</span><select data-act-change="move" data-id="${esc(it.id)}">${projectOptions(M.homeProject(state, it)?.id || '')}</select>
+    <small>${it.kind === 'habit' ? 'Filing a habit in a project is for organizing; it keeps its own check-ins.' : task ? 'As a task, it comes back with the project. Choose "No project" to give it its own reminder again.' : 'In a project, it becomes a task and comes back with the project.'}</small></label>`;
   if (closed) h += `<div class="status-box">${it.status === 'done' ? 'Done' : 'Removed'}${it.closedAt ? ' on ' + esc(fmtDay(it.closedAt)) : ''}.</div><button class="btn" data-act="restore" data-id="${esc(it.id)}">Bring it back</button>`;
   if (it.kind === 'habit') {
     const st = M.habitStatus(it, live('answers'), t);
@@ -794,11 +959,15 @@ function viewItem() {
     else h += `<p class="ink2">Still learning. A couple more check-ins and Tend will estimate how often you're doing it.</p>`;
     if (!closed) h += `<p class="small muted">Next check-in ${esc(relWhen(M.habitNextDue(it)).toLowerCase() === 'now' ? 'is due now' : relWhen(M.habitNextDue(it)))}. Gaps grow while you're on track and shrink when you slip.</p>`;
     h += `<span class="flabel" style="margin-top:18px">Aim</span><div class="radios">${M.TARGETS.map(x => `<label><input type="radio" name="target" value="${x.id}" ${it.target === x.id ? 'checked' : ''} data-act-change="target" data-id="${esc(it.id)}"><span>${esc(x.label)}</span></label>`).join('')}</div>`;
+  } else if (!closed && task) {
+    const p = M.homeProject(state, it);
+    h += `<p class="ink2">Comes back with <a href="#item/${encodeURIComponent(p.id)}">${esc(p.text)}</a>, ${esc(M.isDue(p, t) ? 'which is due now' : 'around ' + fmtDay(p.dueAt))}. Added ${esc(M.itemAddedLabel(it, S().tz))}.</p>`;
   } else if (!closed) {
     h += `<p class="ink2">Comes back ${esc(M.isDue(it, t) ? 'now' : it.timed ? relWhen(it.dueAt).toLowerCase() : 'around ' + fmtDay(it.dueAt))}. Added ${esc(M.itemAddedLabel(it, S().tz))}.</p>`;
   }
+  if (!closed) h += rankLine(it);
   if (!closed) {
-    h += `<div class="row" style="margin:16px 0 8px"><button class="btn primary" data-act="check-one" data-id="${esc(it.id)}">Check in now</button>
+    h += `<div class="row" style="margin:16px 0 8px">${task ? '' : `<button class="btn primary" data-act="check-one" data-id="${esc(it.id)}">Check in now</button>`}
       ${it.kind === 'reminder' ? `<button class="btn" data-act="item-done" data-id="${esc(it.id)}">Done ✓</button>` : ''}
       <button class="btn danger" data-act="item-remove" data-id="${esc(it.id)}">Remove</button></div>
       <p><button class="btn quiet" data-act="switch-kind" data-id="${esc(it.id)}" style="padding:0">${it.kind === 'habit' ? 'Stop tracking consistency (make it a reminder)' : 'Track how consistently I do this instead'}</button></p>`;
@@ -810,11 +979,72 @@ function viewItem() {
       let txt;
       if (a.kind === 'habit') txt = [M.bucketOf(a.last)?.label, a.feel && M.FEELINGS.find(f => f.id === a.feel)?.label, a.auto && ({ yes: 'Automatic', some: 'Sometimes automatic', no: 'Not automatic yet' })[a.auto]].filter(Boolean).join(' · ');
       else txt = a.action === 'done' ? 'Marked done' : a.action === 'remove' ? 'Removed' : `Pushed to ${M.remindOf(a.remind).label.toLowerCase()}`;
+      if (a.kind === 'project') txt = [(a.ticked || []).length ? `${a.ticked.length} done` : 'Nothing done', a.added && `${a.added} added`, a.action === 'done' ? 'finished the project' : a.action === 'remove' ? 'removed the project' : `back ${M.remindOf(a.remind).label.toLowerCase()}`].filter(Boolean).join(' · ');
       return `<li><span>${esc(txt)}</span><span>${esc(fmtDay(a.at))}</span></li>`;
     }).join('')}</ul>`;
   }
   return h;
 }
+function crumbs(it) {
+  const anc = M.ancestors(state, it);
+  return `<p class="crumbs"><a href="#home">← Items</a>${anc.map(p => ` › <a href="#item/${encodeURIComponent(p.id)}">${esc(p.text)}</a>`).join('')}</p>`;
+}
+function editForm(it) {
+  return `<form data-form="edit" data-id="${esc(it.id)}">
+    <label class="f"><span class="sr">Name</span><textarea name="text" rows="2" maxlength="140" data-act-change="edit" style="font:750 24px/1.2 var(--display)">${esc(it.text)}</textarea></label>
+    <label class="f"><span>List</span><input type="text" name="list" list="lists" value="${esc(it.list || '')}" data-act-change="edit"><datalist id="lists">${lists().map(l => `<option value="${esc(l)}">`).join('')}</datalist></label>
+  </form>`;
+}
+// "Ranked 3rd of 24 by what matters to you", once the item has been compared a few times.
+function rankLine(it) {
+  const fit = M.fitRanking(state, now()), r = fit.find(x => x.item.id === it.id);
+  if (!r) return '';
+  if (r.n < 3) return `<p class="small muted">${r.n ? `Compared ${r.n} ${r.n === 1 ? 'time' : 'times'} so far.` : 'Not ranked yet.'} <a href="#rank" data-act="rank-focus" data-id="${esc(it.id)}">Rank it</a></p>`;
+  return `<p class="small ink2">Ranked <b>${r.rank}${ordinal(r.rank)} of ${fit.length}</b> by what matters to you. <a href="#rank" data-act="rank-focus" data-id="${esc(it.id)}">Rank it again</a></p>`;
+}
+const ordinal = n => (n % 100 >= 11 && n % 100 <= 13) ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th');
+
+/* ---------- project ---------- */
+function viewProject(it) {
+  const t = now(), closed = !M.isActive(it), answers = live('answers');
+  const row = rowMaker(answers, t, false);
+  const kids = M.childrenOf(state, it.id);
+  const tasks = kids.filter(x => x.kind === 'reminder');
+  const open = tasks.filter(M.isActive), done = tasks.filter(x => x.status === 'done');
+  const subs = kids.filter(x => M.isProject(x) && M.isActive(x));
+  const habits = kids.filter(x => x.kind === 'habit' && M.isActive(x));
+  let h = crumbs(it) + `<p class="kicker" style="margin-top:4px">Project</p>` + editForm(it);
+  if (closed) h += `<div class="status-box">${it.status === 'done' ? 'Finished' : 'Removed'}${it.closedAt ? ' on ' + esc(fmtDay(it.closedAt)) : ''}.</div><button class="btn" data-act="restore" data-id="${esc(it.id)}">Bring it back</button>`;
+  else {
+    h += `<p class="ink2">Comes back ${esc(M.isDue(it, t) ? 'now' : it.timed ? relWhen(it.dueAt).toLowerCase() : 'around ' + fmtDay(it.dueAt))}, with all its tasks in one check-in. Started ${esc(M.itemAddedLabel(it, S().tz))}.</p>`;
+    h += rankLine(it);
+    h += `<div class="row" style="margin:12px 0 8px"><button class="btn primary" data-act="check-one" data-id="${esc(it.id)}">Check in now</button>
+      <button class="btn" data-act="proj-done" data-id="${esc(it.id)}">Finish ✓</button><button class="btn danger" data-act="proj-remove" data-id="${esc(it.id)}">Remove</button></div>`;
+  }
+  h += `<h2>Tasks</h2>`;
+  if (open.length) h += `<ul class="list">${open.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).map(row).join('')}</ul>`;
+  else h += `<p class="ink2">${done.length ? 'All done.' : 'No tasks yet.'} Add the next step below.</p>`;
+  if (!closed) h += `<form class="inline-add" data-form="add-task" data-id="${esc(it.id)}"><label class="sr" for="newTask">New task</label><input type="text" id="newTask" name="text" maxlength="140" placeholder="Add a task" autocomplete="off"><button class="btn" type="submit">Add</button></form>`;
+  if (done.length) {
+    h += `<p style="margin-top:10px"><button class="btn quiet" data-act="toggle-finished" style="padding:0">${filter.finished ? 'Hide' : 'Show'} ${done.length} done</button></p>`;
+    if (filter.finished) h += `<ul class="list">${done.map(row).join('')}</ul>`;
+  }
+  h += `<h2>Subprojects</h2>`;
+  if (subs.length) h += `<ul class="list">${subs.map(row).join('')}</ul>`;
+  else h += `<p class="ink2 small">Break a big project into smaller ones. Each has its own check-ins.</p>`;
+  if (!closed) h += `<form class="inline-add" data-form="add-sub" data-id="${esc(it.id)}"><label class="sr" for="newSub">New subproject</label><input type="text" id="newSub" name="text" maxlength="140" placeholder="New subproject" autocomplete="off"><button class="btn" type="submit">Add</button></form>`;
+  if (habits.length) h += `<h2>Habits</h2><ul class="list">${habits.map(row).join('')}</ul>`;
+  if (!closed) {
+    const excl = new Set([it.id, ...M.descendants(state, it.id).map(x => x.id)]);
+    h += `<label class="f" style="margin-top:26px"><span>Inside another project</span><select data-act-change="move" data-id="${esc(it.id)}">${projectOptions(M.homeProject(state, it)?.id || '', excl)}</select></label>`;
+  }
+  const loose = live('items').filter(x => x.kind === 'reminder' && M.isActive(x) && !M.homeProject(state, x));
+  if (!closed && loose.length) h += `<label class="f"><span>File a reminder here</span><select data-act-change="file-here" data-id="${esc(it.id)}"><option value="">Choose one of your ${loose.length} reminders…</option>${loose.map(x => `<option value="${esc(x.id)}">${esc(x.text)}</option>`).join('')}</select><small>It becomes a task here and stops coming back on its own.</small></label>`;
+  const hist = answersOf(it.id);
+  if (hist.length) h += `<h2>Check-ins</h2><ul class="hist">${hist.slice(0, 30).map(a => `<li><span>${esc([(a.ticked || []).length ? `${a.ticked.length} done` : 'Nothing done', a.added && `${a.added} added`, a.action === 'done' ? 'finished' : a.action === 'remove' ? 'removed' : a.remind ? `back ${M.remindOf(a.remind).label.toLowerCase()}` : ''].filter(Boolean).join(' · '))}</span><span>${esc(fmtDay(a.at))}</span></li>`).join('')}</ul>`;
+  return h;
+}
+
 let switching = null;
 function switchForm(it) {
   if (it.kind === 'habit') return `<form class="panel" data-form="to-reminder" data-id="${esc(it.id)}">${sliderHTML(4, 'switch').replace('Bring this back', 'First reminder')}<button class="btn primary wide" type="submit">Make it a reminder</button></form>`;
@@ -889,6 +1119,7 @@ function viewInsights() {
   const learning = scored.filter(x => x.score === null);
   let h = '<h1>Insights</h1>';
   if (sent.status && !sent.status.ok) h += `<div class="status-box bad">${esc(sent.status.message)}</div>`;
+  h += rankingSection();
   h += '<h2>What needs the most help</h2>';
   if (ready.length) {
     h += `<p class="ink2">${ready[0].post.pShort > 0.5 ? `<b>${esc(ready[0].it.text)}</b> needs the most help: about ${esc(M.perWeekText(ready[0].post.median).replace('about ', ''))}, aiming for ${esc(M.targetOf(ready[0].it.target).short)}.` : 'Everything with enough answers looks on track.'}</p>`;
@@ -920,6 +1151,80 @@ function viewInsights() {
     } else h += `<li><b>Today's plan</b>${sent.plan.mode === 'group' ? 'One grouped ping' : `${times.length} ${times.length === 1 ? 'ping' : 'pings'}`}: ${esc(times.join(', ') || 'none')}.</li>`;
   }
   h += '</ul>';
+  return h;
+}
+
+/* ---------- rank ---------- */
+// One pair at a time, as many as you like. Answers save immediately; Undo takes back the last.
+function viewRank() {
+  const t = now();
+  const n = M.rankables(state).length;
+  let h = '<h1>Which matters more to you?</h1>';
+  if (n < 2) return h + '<p class="ink2">Add a few habits, reminders or projects first. Then this compares them two at a time.</p>';
+  const valid = p => p && p.length === 2 && p[0] !== p[1] && p.every(id => M.isActive(itemById(id)));
+  if (!valid(rankSess.pair)) rankSess.pair = M.pickPair(state, t, { avoid: rankSess.avoid, focus: rankSess.focus });
+  if (!valid(rankSess.pair)) return h + '<p class="ink2">Nothing to compare right now.</p>';
+  const [a, b] = rankSess.pair.map(itemById);
+  const focusItem = rankSess.focus && itemById(rankSess.focus);
+  h += `<p class="q-sub" style="margin-top:-6px">${focusItem ? `Placing <b>${esc(focusItem.text)}</b>. ` : ''}Not which is more urgent: which is more important to you.</p>
+    <div class="duel step-in" role="group" aria-label="Choose one">
+      <button class="pick" data-act="rank-pick" data-w="a"><small>${esc(kindLabel(a))}</small><b>${esc(a.text)}</b></button>
+      <div class="or" aria-hidden="true">or</div>
+      <button class="pick" data-act="rank-pick" data-w="b"><small>${esc(kindLabel(b))}</small><b>${esc(b.text)}</b></button>
+    </div>
+    <div class="after"><button class="btn" data-act="rank-pick" data-w="tie">About the same</button><button class="btn" data-act="rank-skip">Skip</button></div>
+    <div class="rank-foot"><span>${rankSess.n ? `${rankSess.n} answered just now` : `${M.rankAnswers(state).length} answered so far`}</span>
+      ${rankSess.undo.length ? '<button class="btn quiet" data-act="rank-undo" style="min-height:0;padding:0">Undo last</button>' : ''}
+      ${focusItem ? '<button class="btn quiet" data-act="rank-unfocus" style="min-height:0;padding:0">Mix it up</button>' : ''}
+      <a href="#insights/ranking">See the ranking</a></div>
+    <p class="small muted" style="margin-top:14px">${isTouch ? '' : 'Keys: ← and → to choose, ↓ for about the same, S to skip. '}Ask again any time; when you answer a pair differently, the newer answer wins.</p>`;
+  return h;
+}
+const isTouch = 'ontouchstart' in window;
+function rankAnswer(win) {
+  const [a, b] = rankSess.pair || [];
+  if (!a || !b) return;
+  const key = a < b ? a + '|' + b : b + '|' + a;
+  if (win !== 'skip') {
+    const id = uid();
+    put('answers', { id, kind: 'rank', a, b, win, at: now(), nid: rankSess.nid || null });
+    rankSess.undo.push(id); rankSess.n++;
+    if (rankSess.undo.length > 20) rankSess.undo.shift();
+  }
+  rankSess.avoid.push(key); rankSess.nid = null; rankSess.pair = null;
+  if (rankSess.focus && rankSess.avoid.filter(k => k.includes(rankSess.focus)).length >= 5) { rankSess.focus = null; toast('Placed. Back to mixed pairs.'); }
+  render();
+}
+document.addEventListener('keydown', e => {
+  if (view !== 'rank' || e.metaKey || e.ctrlKey || e.altKey || editing()) return;
+  const k = { ArrowLeft: 'a', ArrowRight: 'b', ArrowUp: 'a', ArrowDown: 'tie', s: 'skip', S: 'skip' }[e.key];
+  if (k) { e.preventDefault(); rankAnswer(k); }
+});
+
+// Insights: the ranking, with how much action each item is getting next to it.
+function rankingSection() {
+  const t = now();
+  const total = M.rankAnswers(state).length;
+  let h = '<h2 id="ranking">What matters most to you</h2>';
+  if (total < 5) return h + `<p class="ink2">Answer a few "which matters more?" questions in <a href="#rank">Rank</a> and this fills in. ${total ? `${total} so far.` : ''}</p>`;
+  const svd = M.saysVsDoes(state, t);
+  const fit = M.fitRanking(state, t);
+  const flagged = new Set(svd.high.map(r => r.item.id));
+  if (svd.high.length) h += `<div class="status-box"><b>Ranked near the top, little action:</b> ${svd.high.map(r => `${esc(r.item.text)} (${esc(r.ft.text)})`).join('; ')}. Either it matters less than it feels like it should, or something is in the way.</div>`;
+  if (svd.low.length) h += `<div class="status-box"><b>Ranked near the bottom, plenty of action:</b> ${svd.low.map(r => `${esc(r.item.text)} (${esc(r.ft.text)})`).join('; ')}. Easy, automatic, or quietly mattering more than you'd say?</div>`;
+  const showAll = filter.allRanks, rows = showAll ? fit : fit.slice(0, 12);
+  h += `<div class="ranked-head"><span></span><span>From ${total} answers. Faded rows need more comparisons.</span><span>Action</span></div><ol class="ranked">`;
+  for (const r of rows) {
+    const ft = M.followThrough(r.item, state, t);
+    const meta = esc(kindLabel(r.item)) + (ft ? ` · <b>${esc(ft.text)}</b>` : '');
+    const tip = ft ? `Action ${Math.round(ft.value * 100)}%: ${ft.text}` : 'Not enough yet to judge action';
+    h += `<li class="${flagged.has(r.item.id) ? 'flag' : ''}" style="${r.n < 3 ? 'opacity:.55' : ''}"><span class="n">${r.rank}</span>
+      <span class="t"><a href="#item/${encodeURIComponent(r.item.id)}">${esc(r.item.text)}</a></span><span class="m">${meta}</span>
+      <span class="meter ${ft ? '' : 'none'}" data-tip="${esc(r.item.text + '\n' + tip)}" role="img" aria-label="${esc(tip)}">${ft ? `<i style="width:${Math.round(ft.value * 100)}%"></i>` : ''}</span></li>`;
+  }
+  h += '</ol>';
+  if (fit.length > 12) h += `<p style="margin-top:8px"><button class="btn quiet" data-act="all-ranks" style="padding:0">${showAll ? 'Show the top 12' : `Show all ${fit.length}`}</button></p>`;
+  h += `<p class="small muted" style="margin-top:10px">Action means: for habits, how often you do it against your aim; for reminders and tasks, fewer put-offs is more action; for projects, how many check-ins finished something.</p>`;
   return h;
 }
 
@@ -987,6 +1292,7 @@ function viewSettings() {
       ${M.unlimited(s) ? '' : `<label class="f"><span>Pings a day to start</span><select data-act-change="budgetStart">${[1, 2, 3, 4, 5].map(n => `<option ${n === s.budgetStart ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`}
       <label class="f"><span>Never more than</span><select data-act-change="budgetMax">${[2, 3, 4, 5, 6, 8].map(n => `<option ${n === s.budgetMax ? 'selected' : ''}>${n}</option>`).join('')}<option value="0" ${M.unlimited(s) ? 'selected' : ''}>No limit</option></select></label>
     </div>
+    <label class="f"><span>"Which matters more?" questions</span><select data-act-change="rankEvery">${M.RANK_EVERY.map(o => `<option value="${o.v}" ${o.v === Number(s.rankEvery) ? 'selected' : ''}>${o.label}</option>`).join('')}</select><small>Their own ping, apart from your daily ones. You can always answer more in Rank.</small></label>
     <label class="f"><span>Weekly summary</span><select data-act-change="digestDay">${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((d, i) => `<option value="${i}" ${i === s.digestDay ? 'selected' : ''}>${d}</option>`).join('')}</select><small>Sent in the first ping of that day: which habits need the most help.</small></label>
   </div>`;
   h += `<div class="panel"><h3>Backup</h3><button class="btn" data-act="export">Download everything</button></div>`;
@@ -1008,11 +1314,31 @@ document.addEventListener('click', async e => {
     case 'skip': qi++; card = null; render(); break;
     case 'last': case 'feel': case 'auto': answerHabit(a, t.dataset.v); break;
     case 'remind': case 'r-done': case 'r-remove': answerReminder(a); break;
+    case 'ptick': toggleProjectTask(id); break;
+    case 'p-remind': case 'p-done': case 'p-remove': answerProject(a); break;
+    case 'proj-done': case 'proj-remove': {
+      const p = itemById(id); if (!p) break;
+      const n = M.descendants(state, id).filter(x => M.isActive(x) && x.kind !== 'habit').length;
+      if (n && !confirm(`${a === 'proj-done' ? 'Finish' : 'Remove'} "${p.text}" and the ${n} open ${n === 1 ? 'item' : 'items'} inside it?`)) break;
+      put('answers', { id: uid(), itemId: id, at: now(), kind: 'project', action: a === 'proj-done' ? 'done' : 'remove', open: M.projectTasks(state, id).map(x => x.id), ticked: [] });
+      const undo = closeProject(id, a === 'proj-done' ? 'done' : 'removed');
+      toast(a === 'proj-done' ? 'Project finished.' : 'Project removed.', undo); break;
+    }
+    case 'rank-pick': rankAnswer(t.dataset.w); break;
+    case 'rank-skip': rankAnswer('skip'); break;
+    case 'rank-undo': {
+      const last = rankSess.undo.pop(); const r = last && state.answers[last];
+      if (r) { state.answers[last] = { ...r, deleted: true, updatedAt: Date.now() }; rankSess.n = Math.max(0, rankSess.n - 1); rankSess.pair = [r.a, r.b]; changed(); }
+      break;
+    }
+    case 'rank-focus': e.preventDefault(); rankSess.focus = id; rankSess.pair = null; rankSess.avoid = []; if (view === 'rank') render(); else { location.hash = '#rank'; } break;
+    case 'rank-unfocus': rankSess.focus = null; rankSess.pair = null; render(); break;
+    case 'all-ranks': filter.allRanks = !filter.allRanks; render(); break;
     case 'filter-kind': filter.kind = t.dataset.k; render(); break;
     case 'filter-list': filter.list = filter.list === t.dataset.l ? 'all' : t.dataset.l; render(); break;
     case 'toggle-finished': filter.finished = !filter.finished; render(); break;
     case 'bulk': e.preventDefault(); bulk = true; if (view !== 'add') location.hash = '#add'; else render(); break;
-    case 'restore': { const it = itemById(id); put('items', { ...it, status: 'active', closedAt: null, dueAt: it.kind === 'reminder' && (it.dueAt || 0) < now() ? now() : it.dueAt }); break; }
+    case 'restore': { const it = itemById(id); put('items', { ...it, status: 'active', closedAt: null, dueAt: it.kind !== 'habit' && (it.dueAt || 0) < now() ? now() : it.dueAt }); break; }
     case 'item-done': case 'item-remove': {
       const it = itemById(id), prev = { ...it };
       put('items', { ...it, status: a === 'item-done' ? 'done' : 'removed', closedAt: now() });
@@ -1041,7 +1367,8 @@ document.addEventListener('change', e => {
   const t = e.target.closest('[data-act-change]');
   if (!t) return;
   const a = t.dataset.actChange;
-  if (a === 'habit') { addKind = t.checked ? 'habit' : null; render(); return; }
+  if (a === 'add-kind') { addKind = t.value; render(); return; }
+  if (a === 'add-project') { addProject = t.value; render(); return; }
   if (a === 'edit') {
     const f = t.closest('form'), it = itemById(f.dataset.id); if (!it) return;
     const text = f.text.value.trim(); if (!text) return;
@@ -1049,7 +1376,9 @@ document.addEventListener('change', e => {
     toast('Saved.'); return;
   }
   if (a === 'target') { const it = itemById(t.dataset.id); put('items', { ...it, target: t.value }); return; }
-  if (['wakeStart', 'wakeEnd', 'budgetStart', 'budgetMax', 'digestDay'].includes(a)) {
+  if (a === 'move') { moveItem(t.dataset.id, t.value || null); return; }
+  if (a === 'file-here') { if (t.value) moveItem(t.value, t.dataset.id); return; }
+  if (['wakeStart', 'wakeEnd', 'budgetStart', 'budgetMax', 'digestDay', 'rankEvery'].includes(a)) {
     let v = Number(t.value);
     const s = S(), patch = { [a]: v };
     if (a === 'wakeEnd' && v - s.wakeStart < 4) { toast('Keep at least four hours between start and end.'); render(); return; }
@@ -1067,8 +1396,22 @@ document.addEventListener('submit', async e => {
   if (k === 'add') {
     const text = (fd.get('text') || '').trim().replace(/\s+/g, ' ');
     if (!text) return;
-    const base = { id: uid(), text: text.slice(0, 140), list: (fd.get('list') || '').trim(), createdAt: t, addedOn: M.zDate(t, S().tz), status: 'active' };
-    if (fd.get('habit')) {
+    const projectId = fd.get('project') || null;
+    const base = { id: uid(), text: text.slice(0, 140), list: (fd.get('list') || '').trim(), createdAt: t, addedOn: M.zDate(t, S().tz), status: 'active', projectId, filedAt: projectId ? t : undefined };
+    const kind = fd.get('kind') || 'reminder';
+    if (kind === 'reminder' && projectId) {
+      put('items', { ...base, kind: 'reminder' });
+      toast(`Added to ${itemById(projectId).text}.`);
+      addKind = null; addProject = ''; go('item/' + encodeURIComponent(projectId)); return;
+    }
+    if (kind === 'project') {
+      const choice = M.REMIND_CHOICES[+$('#sl-first').value];
+      const d = M.reminderDue(choice.id, t, S());
+      put('items', { ...base, kind: 'project', dueAt: d.dueAt, timed: d.timed, lastChoice: choice.id });
+      toast(`Project added. First check-in ${d.timed ? 'soon' : 'around ' + fmtDay(d.dueAt)}. Add its tasks here.`);
+      addKind = null; addProject = ''; go('item/' + encodeURIComponent(base.id)); return;
+    }
+    if (kind === 'habit') {
       const stage = fd.get('stage') || 'new';
       put('items', { ...base, kind: 'habit', target: fd.get('target') || 'daily', stage, nextDue: t + M.stageOf(stage).interval * M.DAY });
       toast(`Added. First check-in ${M.stageOf(stage).interval === 1 ? 'tomorrow' : 'in a few days'}.`);
@@ -1078,20 +1421,40 @@ document.addEventListener('submit', async e => {
       put('items', { ...base, kind: 'reminder', dueAt: d.dueAt, timed: d.timed, lastChoice: choice.id });
       toast(`Added. Back ${d.timed ? 'soon' : 'around ' + fmtDay(d.dueAt)}.`);
     }
-    addKind = null; go('home');
+    addKind = null; addProject = ''; go('home');
   } else if (k === 'bulk') {
     const lines = (fd.get('lines') || '').split('\n').map(parseLine).filter(Boolean);
     if (!lines.length) return toast('Nothing to add.');
     const list = (fd.get('list') || '').trim(), spread = Number(fd.get('spread')) || 30, s = S();
+    const projectId = fd.get('project') || null;
     lines.forEach((l, n) => {
       const day = 1 + Math.floor(Math.random() * spread);
       const id = 'i' + uid() + n;
       state.items[id] = { id, text: l.text, list, kind: 'reminder', createdAt: t, addedOn: l.addedOn || M.zDate(t, s.tz), status: 'active',
-        dueAt: M.zTime(M.addDaysStr(M.zDate(t, s.tz), day), s.wakeStart, s.tz), timed: false, lastChoice: 'weeks', updatedAt: Date.now() };
+        dueAt: M.zTime(M.addDaysStr(M.zDate(t, s.tz), day), s.wakeStart, s.tz), timed: false, lastChoice: 'weeks', updatedAt: Date.now(),
+        ...(projectId ? { projectId, filedAt: t } : {}) };
     });
     changed();
+    if (projectId) { toast(`Added ${lines.length} ${lines.length === 1 ? 'task' : 'tasks'} to ${itemById(projectId).text}.`); bulk = false; addProject = ''; go('item/' + encodeURIComponent(projectId)); return; }
     toast(`Added ${lines.length}. They'll come back over the next ${spread === 14 ? 'two weeks' : spread === 30 ? 'month' : spread === 90 ? 'three months' : 'six months'}.`);
     bulk = false; go('home');
+  } else if (k === 'add-task' || k === 'card-task' || k === 'add-sub') {
+    const text = (fd.get('text') || '').trim().replace(/\s+/g, ' ');
+    if (!text) return;
+    const pid = f.dataset.id, base = { id: 'i' + uid(), text: text.slice(0, 140), list: '', createdAt: t, addedOn: M.zDate(t, S().tz), status: 'active', projectId: pid, filedAt: t };
+    if (k === 'add-sub') {
+      const d = M.reminderDue('week', t, S());
+      put('items', { ...base, kind: 'project', dueAt: d.dueAt, timed: false, lastChoice: 'week' });
+      toast(`Subproject added. First check-in around ${fmtDay(d.dueAt)}.`);
+    } else {
+      put('items', { ...base, kind: 'reminder' });
+      if (k === 'card-task' && card) card.added = [...(card.added || []), base.id];
+    }
+    // Re-render now (not on blur) so the new row shows, and keep the box ready for the next one.
+    const sel = k === 'add-sub' ? '#newSub' : k === 'card-task' ? '#cardTask' : '#newTask';
+    const box = $(sel); if (box) box.value = '';
+    pendingRender = false; render();
+    const nb = $(sel); if (nb) nb.focus();
   } else if (k === 'to-habit') {
     const it = itemById(f.dataset.id), stage = fd.get('stage') || 'new';
     put('items', { ...it, kind: 'habit', target: fd.get('target') || 'daily', stage, interval: undefined, ease: undefined, nextDue: t + M.stageOf(stage).interval * M.DAY });
