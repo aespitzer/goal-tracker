@@ -211,6 +211,41 @@ export function bucketBounds(answer, item) {
   return { lo: b.lo, hi: b.hi };
 }
 
+/* ------------------------------------------------------------------ calendar */
+
+export const daysBetween = (a, b) => {   // b − a, in whole days, for YYYY-MM-DD strings
+  const t = x => { const [y, m, d] = x.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+  return Math.round((t(b) - t(a)) / DAY);
+};
+export const bucketForDays = n => LAST_BUCKETS.find(b => b.lo !== null && n >= b.lo && n < b.hi) || LAST_BUCKETS[6];
+
+// The days a habit got done, as far as your answers say. "Today", "Yesterday", a tick, or a
+// tapped calendar day pin an exact date; "2–3 days ago" only narrows it to a window.
+// `last` is the most recent one: { from, to } (equal when exact; from is null for "longer ago").
+export function doneDays(item, answers, tz) {
+  const exact = new Map(), fuzzy = new Set();
+  let last = null;
+  for (const a of answers) {
+    if (a.itemId !== item.id || !a.last || a.deleted) continue;
+    const ref = zDate(a.at, tz);
+    let from, to;
+    if (a.day) from = to = a.day;
+    else {
+      const b = bucketOf(a.last);
+      if (!b || b.lo === null) continue;
+      to = addDaysStr(ref, -b.lo);
+      from = b.hi === Infinity ? null : addDaysStr(ref, -(b.hi - 1));
+    }
+    if (from === to) exact.set(from, a.id);
+    else if (from) for (let d = from; d <= to; d = addDaysStr(d, 1)) fuzzy.add(d);
+    const exactHit = from === to;
+    if (!last || to > last.to || (to === last.to && exactHit && last.from !== last.to)) last = { from, to };
+  }
+  return { exact, fuzzy: new Set([...fuzzy].filter(d => !exact.has(d))), last };
+}
+// For aims less often than daily: about how many days apart, rounded.
+export const periodDays = target => { const p = targetOf(target).perDay; return p < 0.9 ? Math.round(1 / p) : 1; };
+
 // Is one answer consistent with the target? A gap this long would be rare (<20%) if you were
 // doing it at the target rate -> behind; a gap this short would be rare (<15%) -> ahead.
 export function judge(bounds, perDay) {
